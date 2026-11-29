@@ -568,24 +568,29 @@ window.LSD = window.LSD || {};
       return '我内置的选型库覆盖:MySQL/PG、Redis/本地缓存、Kafka/RabbitMQ、微服务/单体、分布式锁、gRPC/HTTP、分库分表。\n换一个说法问我试试,或者把具体场景告诉我,我按场景给判断。';
     }
     let out = '【' + found.title + '】\n\n';
-    const w1 = Math.max(...found.rows.map((r) => dwidth(r[0]))) + 2;
-    const w2 = Math.max(...found.rows.map((r) => dwidth(r[1]))) + 2;
-    out += pad('维度', w1) + pad('A', w2) + 'B\n';
-    out += '-'.repeat(Math.min(96, w1 + w2 + 28)) + '\n';
+    const labels = choiceLabels(found.title);
     found.rows.forEach((r) => {
-      out += pad(r[0], w1) + pad(r[1], w2) + r[2] + '\n';
+      out += '▸ ' + r[0] + '\n';
+      out += '   ' + labels[0] + ':' + stripLabel(r[1], labels[0]) + '\n';
+      out += '   ' + labels[1] + ':' + stripLabel(r[2], labels[1]) + '\n\n';
     });
-    out += '\n【结论】' + found.verdict + '\n';
+    out += '【结论】' + found.verdict + '\n';
     out += '\n【小牛提示】选型先问三句:数据量级多大、延迟要求多高、团队里有人能维护吗。多数错误选型败在第三句。\n';
     return out;
   }
-  function dwidth(s) {
-    let width = 0;
-    for (const ch of String(s)) width += /[一-龥\u3000-\u303f\uff00-\uffef]/.test(ch) ? 2 : 1;
-    return width;
+  /* 从标题里取出对比双方的名字,例如 "MySQL vs PostgreSQL" -> ["MySQL","PostgreSQL"] */
+  function choiceLabels(title) {
+    const i = String(title || '').indexOf(' vs ');
+    if (i < 0) return ['A', 'B'];
+    return [title.slice(0, i).trim(), title.slice(i + 4).trim()];
   }
-  function pad(s, n) {
-    return String(s) + ' '.repeat(Math.max(1, n - dwidth(s)));
+  /* 去掉描述里重复的开头产品名,避免出现 "MySQL:MySQL 8.0 ..." 这种废话 */
+  function stripLabel(text, label) {
+    const t = String(text || '');
+    if (!label || t.indexOf(label) !== 0) return t;
+    let rest = t.slice(label.length).replace(/^[\s:：·、,，\-]+/, '');
+    rest = rest.replace(/^\d+(?:\.\d+)*\s*/, '');
+    return rest || t;
   }
 
   /* ============================ 面试 ============================ */
