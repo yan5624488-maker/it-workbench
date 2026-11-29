@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>牛马工作台 · IT Workbench</title>
+<meta name="theme-color" content="#0d1117">
+<meta name="description" content="给 IT 打工人自己的工作台:周报工厂、需求看板、技术债与事故台账、AI 助手。纯本地运行,数据不出本机。">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-logo">OX</span>
+      <div class="brand-text">
+        <strong id="brandTitle">牛马工作台</strong>
+        <span id="brandSub">IT Workbench · 本地运行</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="chip-stat" title="本周完成的流水条数"><span id="statLogs">0</span><em>流水</em></div>
+      <button class="icon-btn" data-action="open-panel" aria-label="工具箱" title="工具箱">🧰</button>
+    </div>
+  </header>
+
+  <main id="view" class="view" role="main"></main>
+
+  <nav class="tabbar" id="tabbar" role="tablist">
+    <button class="tab is-active" data-tab="today" role="tab"><span class="tab-ico">◉</span><span>今日</span></button>
+    <button class="tab" data-tab="board" role="tab"><span class="tab-ico">▤</span><span>需求池</span></button>
+    <button class="tab" data-tab="report" role="tab"><span class="tab-ico">✎</span><span>周报</span></button>
+    <button class="tab" data-tab="ledger" role="tab"><span class="tab-ico">⚑</span><span>台账</span></button>
+    <button class="tab" data-tab="ai" role="tab"><span class="tab-ico">◆</span><span>AI</span></button>
+  </nav>
+</div>
+
+<!-- 任务/工单详情弹窗 -->
+<div class="modal" id="taskModal" hidden>
+  <div class="modal-backdrop" data-action="close-modal"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+    <button class="modal-close" data-action="close-modal" aria-label="关闭">✕</button>
+    <div id="taskModalBody"></div>
+  </div>
+</div>
+
+<!-- 台账条目弹窗 -->
+<div class="modal" id="entryModal" hidden>
+  <div class="modal-backdrop" data-action="close-modal"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="entryModalTitle">
+    <button class="modal-close" data-action="close-modal" aria-label="关闭">✕</button>
+    <div id="entryModalBody"></div>
+  </div>
+</div>
+
+<!-- 工具箱：述职素材 / 剪贴板 / 设置 -->
+<div class="modal" id="panelModal" hidden>
+  <div class="modal-backdrop" data-action="close-modal"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="panelTitle">
+    <button class="modal-close" data-action="close-modal" aria-label="关闭">✕</button>
+    <h2 id="panelTitle" class="modal-title">工具箱</h2>
+    <div id="panelModalBody"></div>
+  </div>
+</div>
+
+<!-- 成就弹窗 -->
+<div class="modal" id="badgeModal" hidden>
+  <div class="modal-backdrop" data-action="close-modal"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="badgeModalTitle">
+    <button class="modal-close" data-action="close-modal" aria-label="关闭">✕</button>
+    <div id="badgeModalBody"></div>
+  </div>
+</div>
+
+<!-- AI 提示 -->
+<div class="toast-layer" id="toastLayer" aria-live="polite"></div>
+<div class="fx-layer" id="fxLayer" aria-hidden="true"></div>
+
+<script src="assets/js/util.js"></script>
+<script src="assets/js/ai-local.js"></script>
+<script src="assets/js/seed.js"></script>
+<script src="assets/js/store.js"></script>
+<script src="assets/js/ai-remote.js"></script>
+<script src="assets/js/ai.js"></script>
+<script src="assets/js/views.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>
