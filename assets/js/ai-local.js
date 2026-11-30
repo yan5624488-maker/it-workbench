@@ -267,9 +267,15 @@ window.LSD = window.LSD || {};
     const plans = [];
     const used = new Set();
 
+    const answerItems = [];
     items.forEach((l) => {
       const t = String(l.text || '').trim();
       if (!t) return;
+      /* 答复类流水单独归到「日常支持」,不混进本周进展 */
+      if (l.kind === 'answer') {
+        answerItems.push({ text: t, result: String(l.result || '').trim() });
+        return;
+      }
       const line = polishLine(t);
       const cat = classify(t);
       if (isNextPlan(t)) {
@@ -322,7 +328,8 @@ window.LSD = window.LSD || {};
       out += '- 持续跟进核心链路稳定性与监控告警收敛\n';
     }
 
-    const missing = items.filter((l) => !extractMetric(l.text || '')).length;
+    // 答复类流水不参与「缺量化指标」的统计,它的结果另有出处
+    const missing = items.filter((l) => l.kind !== 'answer' && !extractMetric(l.text || '')).length;
     if (missing > 0 && items.length > 0) {
       out += '\n【小牛提示】本周有 ' + missing + ' 条流水没有量化指标,建议补充数字（耗时/数量/提升幅度）,汇报时更有说服力。\n';
     }
@@ -331,13 +338,19 @@ window.LSD = window.LSD || {};
     if (!qa && LSD.store && typeof LSD.store.qaStats === 'function') {
       try { qa = LSD.store.qaStats(); } catch (e) { qa = null; }
     }
-    if (qa && qa.week > 0) {
+    const supportCount = Math.max(answerItems.length, qa ? qa.week : 0);
+    if (supportCount > 0) {
       out += '\n五、日常支持\n';
-      out += '- 本周处理各类提问 ' + qa.week + ' 条,其中已解决 ' + (qa.doneCount || 0) + ' 条';
-      if (qa.avgReplyMin) out += ',平均首响 ' + qa.avgReplyMin + ' 分钟';
-      if (qa.avgDoneMin) out += ',平均处理耗时 ' + qa.avgDoneMin + ' 分钟';
-      out += '\n';
-      if (qa.open) out += '- 仍有 ' + qa.open + ' 条待回复,下周继续跟进\n';
+      answerItems.slice(0, 6).forEach((a) => {
+        out += '- ' + a.text.replace(/^答复/, '') + (a.result ? ':' + a.result : '') + '\n';
+      });
+      if (qa && qa.week > 0) {
+        out += '- 本周共处理各类提问 ' + qa.week + ' 条,已解决 ' + (qa.doneCount || 0) + ' 条';
+        if (qa.avgReplyMin) out += ',平均首响 ' + qa.avgReplyMin + ' 分钟';
+        if (qa.avgDoneMin) out += ',平均处理耗时 ' + qa.avgDoneMin + ' 分钟';
+        out += '\n';
+      }
+      if (qa && qa.open) out += '- 仍有 ' + qa.open + ' 条待回复,下周继续跟进\n';
     }
     return out;
   }

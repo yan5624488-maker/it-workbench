@@ -268,6 +268,44 @@ window.LSD = window.LSD || {};
     openModal('entryModal', html);
   }
 
+  /* ---------------- 流水与答疑 ---------------- */
+  /* 记一条答复：写流水 + 同步在答疑台账里结单 */
+  function answerLogModal() {
+    const html =
+      '<h3 id="entryModalTitle">记一条问题答复</h3>' +
+      '<div class="section-note" style="margin:0 0 12px">答复完顺手记一笔:流水里会留一条带「答复」标记的记录,答复结果也存下来,周报里能直接用。</div>' +
+      '<div class="field"><label>对方问的问题</label><textarea id="fTitle" class="textarea" rows="2" placeholder="例如:订单导出接口报 500,提示 NullPointerException"></textarea></div>' +
+      '<div class="grid2">' +
+      '<div class="field"><label>谁问的</label><input id="fAsker" placeholder="运营-小林"></div>' +
+      '<div class="field"><label>来源</label><select id="fChannel">' +
+      QA_CHANNEL.map((c) => '<option' + (c === '钉钉' ? ' selected' : '') + '>' + c + '</option>').join('') +
+      '</select></div>' +
+      '</div>' +
+      '<div class="field"><label>答复结果（结论一句话）</label><textarea id="fResult" class="textarea" rows="2" placeholder="例如:定位为热点 key 击穿,已加互斥锁重建并发布,已回复对方"></textarea></div>' +
+      '<div class="field"><label>紧急度</label><select id="fUrgent"><option value="high">高优</option><option value="mid" selected>普通</option><option value="low">低</option></select></div>' +
+      '<div class="btn-row"><button class="btn" data-action="create-answer-log">记下来</button>' +
+      '<button class="btn btn-ghost" data-action="close-modal">取消</button></div>';
+    openModal('entryModal', html);
+    const el = U.$('#entryModalBody #fTitle');
+    if (el) setTimeout(() => el.focus(), 60);
+  }
+
+  /* 编辑流水：普通流水改文字,答复类还能改答复结果 */
+  function logModal(id) {
+    const s = LSD.store.get();
+    const l = s.logs.find((x) => x.id === id);
+    if (!l) return;
+    const isAnswer = l.kind === 'answer';
+    const html =
+      '<h3 id="entryModalTitle">' + (isAnswer ? '编辑答复记录' : '编辑流水') + '</h3>' +
+      '<div class="field"><label>内容</label><textarea id="fText" class="textarea" rows="3">' + E(l.text) + '</textarea></div>' +
+      (isAnswer ? '<div class="field"><label>答复结果</label><textarea id="fResult" class="textarea" rows="3">' + E(l.result || '') + '</textarea>' +
+        '<div class="section-note" style="margin:6px 0 0">改了这里,答疑台账里关联的那条也会同步更新。</div></div>' : '') +
+      '<div class="btn-row"><button class="btn" data-action="save-log" data-id="' + l.id + '">保存</button>' +
+      '<button class="btn btn-ghost" data-action="close-modal">取消</button></div>';
+    openModal('entryModal', html);
+  }
+
   /* ---------------- 运维答疑 ---------------- */
   const QA_CHANNEL = ['钉钉', '微信', '飞书', '群消息', '电话', '现场', '邮件'];
   const QA_URGENT = [['high', '高优'], ['mid', '普通'], ['low', '低']];
@@ -400,8 +438,17 @@ window.LSD = window.LSD || {};
     let logs = [];
     if (raw.trim()) {
       const today = U.todayKey();
+      // 按原文找回原始流水,答复类的 kind/result/qaId 才会带上
+      const origin = new Map();
+      s.logs.forEach((l) => { if (!origin.has(l.text)) origin.set(l.text, l); });
       raw.split(/\n+/).map((x) => x.trim()).filter(Boolean).forEach((line) => {
-        logs.push({ id: U.uid(), date: today, text: line, done: false, createdAt: Date.now() });
+        const o = origin.get(line);
+        logs.push({
+          id: U.uid(), date: today, text: line, done: false, createdAt: Date.now(),
+          kind: o ? (o.kind || 'work') : 'work',
+          result: o ? (o.result || '') : '',
+          qaId: o ? (o.qaId || '') : ''
+        });
       });
       // 同步存进流水,之后周报页能直接复用
       // 注意去重:从流水导入的条目已经在库里了,再存一遍会让流水翻倍
@@ -719,6 +766,56 @@ window.LSD = window.LSD || {};
         break;
       }
       case 'delete-promo': { LSD.store.deletePromotion(id); closeModals(); render(); break; }
+
+      /* 流水 / 答复 */
+      case 'new-answer-log': answerLogModal(); break;
+      case 'edit-log': logModal(id); break;
+      case 'save-log': {
+        const text = (fv('#fText').value || '').trim();
+        if (!text) { toast('内容不能为空'); break; }
+        const patch = { text: text };
+        const rEl = fv('#fResult');
+        if (rEl) patch.result = (rEl.value || '').trim();
+        LSD.store.updateLog(id, patch);
+        closeModals();
+        toast('已保存', 'ok');
+        render();
+        break;
+      }
+      case 'create-answer-log': {
+        const title = (fv('#fTitle').value || '').trim();
+        const result = (fv('#fResult').value || '').trim();
+        if (!title) { toast('先把问题写一句'); break; }
+        if (!result) { toast('答复结果也写一句,周报要用'); break; }
+        const asker = (fv('#fAsker').value || '').trim();
+        const channel = fv('#fChannel').value;
+        const urgent = fv('#fUrgent').value;
+        /* 答疑台账里落一条已解决 */
+        const q = LSD.store.addQa({
+          title: title, asker: asker, channel: channel, urgent: urgent,
+          detail: '', answer: result, status: 'done',
+          repliedAt: Date.now(), doneAt: Date.now(), minutes: 1
+        });
+        /* 流水里留一条带答复结果的记录 */
+        const logText = '答复' + (asker ? asker : '对方') + '关于' + title + '的问题';
+        LSD.store.addLog(logText, U.todayKey(), { kind: 'answer', result: result, qaId: q.id });
+        closeModals();
+        toast('已记入流水,周报里能看到', 'ok');
+        render();
+        break;
+      }
+      case 'qa-to-log': {
+        const q = LSD.store.get().qa.find((x) => x.id === id);
+        if (!q) break;
+        const result = q.answer || '';
+        const logText = '答复' + (q.asker ? q.asker : '对方') + '关于' + q.title + '的问题';
+        const exist = LSD.store.get().logs.find((l) => l.qaId === q.id);
+        if (exist) { toast('这条已经在流水里了'); break; }
+        LSD.store.addLog(logText, U.todayKey(), { kind: 'answer', result: result, qaId: q.id });
+        toast('已记入流水', 'ok');
+        render();
+        break;
+      }
 
       /* 运维答疑 */
       case 'new-qa': newQaModal(); break;

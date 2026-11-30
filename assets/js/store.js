@@ -207,14 +207,35 @@ window.LSD = window.LSD || {};
     },
 
     /* ---- 流水 ---- */
-    addLog(text, date) {
+    addLog(text, date, extra) {
       const s = api.get();
-      const log = { id: U.uid(), date: date || U.todayKey(), text: String(text || '').trim(), done: false, createdAt: Date.now() };
+      const log = Object.assign({
+        id: U.uid(), date: date || U.todayKey(), text: String(text || '').trim(),
+        done: false, kind: 'work', result: '', qaId: '', createdAt: Date.now()
+      }, extra || {});
       if (!log.text) return null;
       s.logs.unshift(log);
       api.checkBadges();
       commit('logs');
       return log;
+    },
+    /* 改流水。答复结果改了,关联的答疑也一起同步 */
+    updateLog(id, patch) {
+      const s = api.get();
+      const l = s.logs.find((x) => x.id === id);
+      if (!l) return null;
+      Object.assign(l, patch);
+      if (l.qaId) {
+        const q = s.qa.find((x) => x.id === l.qaId);
+        if (q && patch.result !== undefined) {
+          q.answer = patch.result;
+          commit('logs');
+          commit('qa');
+          return l;
+        }
+      }
+      commit('logs');
+      return l;
     },
     toggleLog(id) {
       const s = api.get();

@@ -111,13 +111,20 @@ window.LSD = window.LSD || {};
     html += '<div class="panel"><div class="panel-head"><h2>✎ 今日流水</h2><span class="hint">写周报的原料</span></div>' +
       '<div class="field"><textarea id="quickLog" class="textarea" rows="2" placeholder="一行一条,随手记。例如:修复了订单重复提交导致库存超卖的问题"></textarea></div>' +
       '<div class="btn-row"><button class="btn" data-action="add-log">记一条</button>' +
+      '<button class="btn btn-ghost btn-sm" data-action="new-answer-log">⚡ 记一条答复</button>' +
       '<button class="btn btn-ghost btn-sm" data-action="goto-report">去生成周报 →</button></div>';
     if (todayLogs.length) {
       html += '<div style="margin-top:12px">';
       todayLogs.slice(0, 8).forEach((l) => {
+        const isAnswer = l.kind === 'answer';
         html += '<div class="log-item' + (l.done ? ' done' : '') + '">' +
           '<button class="log-check" data-action="toggle-log" data-id="' + l.id + '">✓</button>' +
-          '<div class="log-text">' + E(l.text) + '</div>' +
+          '<div style="flex:1"><div class="log-text">' + E(l.text) + '</div>' +
+          '<div class="log-meta">' + (isAnswer ? '<span class="tag tag-ok">答复</span>' : '') +
+          (l.qaId ? '<span class="tag tag-info">已关联答疑</span>' : '') + '</div>' +
+          (isAnswer && l.result ? '<div class="ed" style="font-size:12px;color:var(--ink2);margin-top:4px"><b style="color:var(--ink)">答复结果:</b>' + E(l.result) + '</div>' : '') +
+          '</div>' +
+          '<button class="icon-btn" data-action="edit-log" data-id="' + l.id + '" title="编辑">✎</button>' +
           '<button class="icon-btn" data-action="del-log" data-id="' + l.id + '" title="删除">✕</button></div>';
       });
       html += '</div>';
@@ -334,6 +341,7 @@ window.LSD = window.LSD || {};
         '<button data-action="gen-qa-answer" data-id="' + q.id + '">生成回复</button>' +
         (q.status === 'open' ? '<button data-action="qa-status" data-id="' + q.id + '" data-status="doing">开始处理</button>' : '') +
         (q.status !== 'done' ? '<button data-action="qa-status" data-id="' + q.id + '" data-status="done">已解决</button>' : '') +
+        '<button data-action="qa-to-log" data-id="' + q.id + '">记入流水</button>' +
         '<button data-action="del-qa" data-id="' + q.id + '">删除</button>' +
         '</div></div>';
     });
