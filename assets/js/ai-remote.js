@@ -1,6 +1,6 @@
 /* 云端大模型适配器（可选）
    家长/自己在"设置"里填入任意 OpenAI 兼容接口的 Base URL / API Key / 模型名后启用。
-   未配置或调用失败时，ai.js 会自动回退到离线引擎，功能不中断。 */
+   未配置或调用失败时，ai.js 会自动回退到本机引擎，功能不中断。 */
 window.LSD = window.LSD || {};
 (function (LSD) {
   'use strict';

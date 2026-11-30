@@ -11,7 +11,7 @@ window.LSD = window.LSD || {};
     boardFilter: 'all',
     reportKind: 'weekly',
     reportOut: '',
-    reportEngine: '离线小牛',
+    reportEngine: '本机小牛',
     ledgerTab: 'ledger',
     snippetQuery: '',
     chatDraft: '',
@@ -318,7 +318,7 @@ window.LSD = window.LSD || {};
       let text;
       if (app.reportKind === 'daily') {
         text = LSD.aiLocal.genDaily(logs);
-        app.reportEngine = '离线小牛';
+        app.reportEngine = '本机小牛';
       } else {
         const res = await LSD.ai.report(logs, s.tasks);
         text = res.text;

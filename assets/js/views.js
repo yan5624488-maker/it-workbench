@@ -161,7 +161,7 @@ window.LSD = window.LSD || {};
     const inRange = s.logs.filter((l) => l.date >= range.start && l.date <= range.end);
 
     let html = '<div class="panel"><div class="panel-head"><h2>✎ 周报工厂</h2><span class="hint">' +
-      (LSD.app.reportEngine || '离线小牛') + '</span></div>' +
+      (LSD.app.reportEngine || '本机小牛') + '</span></div>' +
       '<div class="seg">' +
       '<button data-action="report-kind" data-kind="weekly" class="' + (kind === 'weekly' ? 'on' : '') + '">本周周报</button>' +
       '<button data-action="report-kind" data-kind="daily" class="' + (kind === 'daily' ? 'on' : '') + '">今日日报</button>' +
@@ -253,9 +253,12 @@ window.LSD = window.LSD || {};
   /* ============================ AI ============================ */
   function ai() {
     const s = LSD.store.get();
-    const engine = LSD.aiRemote.configured() ? '云端模型' : '离线小牛';
+    const engine = LSD.aiRemote.configured() ? '云端模型已接入' : '本机引擎 · 无需联网';
+    const engineTip = LSD.aiRemote.configured()
+      ? '正在使用你配置的大模型;调用失败会自动切回本机引擎。'
+      : '小牛跑在你自己的浏览器里,不需要联网、不上传任何内容。想更强可以到 ⚙️ 设置里接入任意 OpenAI 兼容接口。';
     let html = '<div class="panel" style="display:flex;flex-direction:column;height:calc(100vh - 168px);min-height:440px">' +
-      '<div class="panel-head"><h2>◆ 小牛 AI</h2><span class="hint">' + engine + '</span></div>' +
+      '<div class="panel-head"><h2>◆ 小牛 AI</h2><span class="hint" title="' + E(engineTip) + '">' + engine + '</span></div>' +
       '<div class="ai-scroll" id="aiScroll">';
     if (!s.chat.length) {
       html += '<div class="bubble bubble-ai"><div class="who">小牛</div>' +
@@ -329,7 +332,7 @@ window.LSD = window.LSD || {};
       '<div class="field"><label>公司（可选）</label><input id="setCompany" value="' + E(s.profile.company) + '" maxlength="24"></div>' +
       '<hr class="hr">' +
       '<div class="panel-head" style="margin-bottom:6px"><h2>🤖 接入云端大模型（可选）</h2></div>' +
-      '<div class="section-note" style="margin:0 0 12px">不填也能用:内置「离线小牛」能识别作业类型、生成周报与话术、匹配常见报错,全部在本机完成。填入任意 OpenAI 兼容接口后,周报润色和报错分析会明显更强。接口地址和 Key 只存在本机。</div>' +
+      '<div class="section-note" style="margin:0 0 12px">不填也能用:内置「本机小牛」能识别作业类型、生成周报与话术、匹配常见报错,全部在本机完成。填入任意 OpenAI 兼容接口后,周报润色和报错分析会明显更强。接口地址和 Key 只存在本机。</div>' +
       '<div class="field"><label>接口地址 Base URL</label><input id="setBase" placeholder="https://api.openai.com/v1" value="' + E(c.apiBase || '') + '"></div>' +
       '<div class="field"><label>API Key</label><input id="setKey" type="password" placeholder="sk-..." value="' + E(c.apiKey || '') + '"></div>' +
       '<div class="field"><label>模型名称</label><input id="setModel" placeholder="gpt-4o-mini" value="' + E(c.model || '') + '"></div>' +

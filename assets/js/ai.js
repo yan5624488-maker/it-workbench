@@ -1,4 +1,4 @@
-/* AI 路由：优先云端大模型，出问题自动回退离线小牛 */
+/* AI 路由：优先云端大模型，出问题自动回退本机小牛 */
 window.LSD = window.LSD || {};
 (function (LSD) {
   'use strict';
@@ -33,10 +33,10 @@ window.LSD = window.LSD || {};
           if (text) return { text: text, engine: '云端模型', remote: true };
         } catch (e) {
           console.warn('云端生成周报失败,回退离线引擎', e);
-          if (LSD.app && LSD.app.toast) LSD.app.toast('云端模型暂时用不了,已用离线小牛生成');
+          if (LSD.app && LSD.app.toast) LSD.app.toast('云端模型暂时用不了,已用本机小牛生成');
         }
       }
-      return { text: LSD.aiLocal.genReport(use, { tasks: tasks }), engine: '离线小牛', remote: false };
+      return { text: LSD.aiLocal.genReport(use, { tasks: tasks }), engine: '本机小牛', remote: false };
     },
 
     /** 事故三档话术 */
@@ -47,11 +47,11 @@ window.LSD = window.LSD || {};
           if (text) return { text: text, engine: '云端模型', remote: true };
         } catch (e) {
           console.warn('云端生成话术失败,回退离线引擎', e);
-          if (LSD.app && LSD.app.toast) LSD.app.toast('云端模型暂时用不了,已用离线模板生成');
+          if (LSD.app && LSD.app.toast) LSD.app.toast('云端模型暂时用不了,已用本机模板生成');
         }
       }
       const text = entry.kind === 'debt' ? LSD.aiLocal.debtPlan(entry) : LSD.aiLocal.incidentTalk(entry);
-      return { text: text, engine: '离线模板', remote: false };
+      return { text: text, engine: '本机模板', remote: false };
     },
 
     /** 报错诊断 */
@@ -62,10 +62,10 @@ window.LSD = window.LSD || {};
           if (out) return { text: out, engine: '云端模型', remote: true };
         } catch (e) {
           console.warn('云端分析失败,回退离线引擎', e);
-          if (LSD.app && LSD.app.toast) LSD.app.toast('云端模型暂时用不了,已用离线知识库分析');
+          if (LSD.app && LSD.app.toast) LSD.app.toast('云端模型暂时用不了,已用本机知识库分析');
         }
       }
-      return { text: LSD.aiLocal.explainError(text), engine: '离线知识库', remote: false };
+      return { text: LSD.aiLocal.explainError(text), engine: '本机知识库', remote: false };
     },
 
     /** 闲聊 / 指令 */
@@ -77,7 +77,7 @@ window.LSD = window.LSD || {};
           if (r && r.text) return r;
         } catch (e) {
           console.warn('云端对话失败,回退离线引擎', e);
-          if (LSD.app && LSD.app.toast) LSD.app.toast('云端模型暂时用不了,先用离线小牛聊');
+          if (LSD.app && LSD.app.toast) LSD.app.toast('云端模型暂时用不了,先用本机小牛聊');
         }
       }
       return LSD.aiLocal.chat(text, c);

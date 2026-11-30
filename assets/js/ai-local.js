@@ -1,12 +1,12 @@
 /* =========================================================================
-   小牛 · 离线 AI 引擎
+   小牛 · 本机 AI 引擎
    1) genReport()     把散乱流水生成「能发出去的」周报
    2) polishLine()    单句价值化改写（技术动作 → 业务价值）
    3) incidentTalk()  事故/技术债 三档对外话术
    4) explainError()  常见报错的方向性诊断
    5) techChoice()    技术选型对比表
    6) chat()          统一意图路由
-   完全离线可用；配置云端模型后由 ai.js 优先走云端。
+   完全在本机运行、无需联网；配置云端模型后由 ai.js 优先走云端。
    ========================================================================= */
 window.LSD = window.LSD || {};
 (function (LSD) {
@@ -612,6 +612,13 @@ window.LSD = window.LSD || {};
     ctx = ctx || {};
     const lower = text.toLowerCase();
 
+    // 意图关键词先算好,后面分支共用,避免「事故话术」被润色分支截胡
+    const hasIncident = /(事故|线上问题|故障复盘|复盘材料|对外怎么说|怎么说清楚)/.test(text);
+    const hasTalk = /(话术|怎么说|对外|沟通|汇报|同步|复盘|怎么写)/.test(text);
+    const hasPolish = /(润色|改写|体面|美化|措辞|翻译成人话)/.test(text);
+    // 有事故关键词,要么明确要话术,要么压根没提润色 —— 才走事故分支
+    const wantIncident = hasIncident && (hasTalk || !hasPolish);
+
     /* 报错 */
     if (/(报错|异常|error|exception|堆栈|traceback|NullPointer|OOM|超时|timeout|死锁|崩溃|5\d\d|404)/i.test(text) && text.length > 8) {
       return { text: explainError(text) };
@@ -624,13 +631,14 @@ window.LSD = window.LSD || {};
       }
       return { text: genReport(logs, { tasks: ctx.tasks }) };
     }
+    /* 事故(排在话术改写前面,否则「生成事故对外话术」会被当成润色) */
+    if (wantIncident) {
+      const t = text.replace(/^(帮我|请|给我|帮忙)?\s*(生成|写|来|出|做|整)(一?[份个])?\s*/, '').replace(/(的话术|一份话术|话术)$/, '').trim();
+      return { text: incidentTalk({ title: t || '本次线上问题' }) + '\n把影响面、根因、后续动作补给我,我能生成更贴合的三档话术。' };
+    }
     /* 话术改写 */
     if (/(润色|改写|体面|美化|怎么写|话术|措辞|翻译成人话)/.test(text)) {
       return { text: polishBlock(text.replace(/^[^:：\n]*[:：]\s*/, '')) || '把要改写的句子直接发我,一行一句,我逐条改成业务价值口径。' };
-    }
-    /* 事故 */
-    if (/(事故|线上问题|故障复盘|复盘材料|对外怎么说|怎么说清楚)/.test(text)) {
-      return { text: incidentTalk({ title: text }) + '\n把影响面、根因、后续动作补给我,我能生成更贴合的三档话术。' };
     }
     /* 选型 */
     if (/(对比|选型|区别|差别|用哪个|怎么选|选哪个|还是用|优缺点|哪个好|相比|取舍|\bvs\b)/i.test(text)) {
