@@ -412,3 +412,42 @@ code, .mono { font-family: var(--mono); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- 运维答疑 ---------- */
+.hbar { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.hbar-label { flex: 0 0 62px; font-size: 12.5px; color: var(--ink2); }
+.hbar-track { flex: 1; height: 8px; background: var(--bg2); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.hbar-fill { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, var(--accent-d), var(--accent)); transition: width .45s cubic-bezier(.3,1,.5,1); }
+.hbar-num { flex: 0 0 auto; font-family: var(--mono); font-size: 11px; color: var(--ink3); }
+
+/* 全局速记悬浮按钮 */
+.fab {
+  position: fixed; right: 16px; bottom: calc(84px + var(--safe-b)); z-index: 45;
+  width: 52px; height: 52px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent-d), var(--accent));
+  color: #fff; border: 1px solid rgba(255,255,255,.22);
+  box-shadow: 0 10px 26px rgba(76,141,255,.42);
+  font-size: 20px; line-height: 1; display: flex; align-items: center; justify-content: center;
+  transition: transform .16s;
+}
+.fab:hover { transform: scale(1.06); }
+.fab:active { transform: scale(.92); }
+.fab .fab-badge {
+  position: absolute; top: -4px; right: -4px; min-width: 19px; height: 19px; padding: 0 5px;
+  border-radius: 10px; background: var(--amber); color: #1a1206;
+  font-family: var(--mono); font-size: 11px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center;
+  border: 2px solid var(--bg);
+}
+@media (max-width: 560px) {
+  .fab { right: 12px; bottom: calc(80px + var(--safe-b)); width: 48px; height: 48px; font-size: 18px; }
+}
+
+/* 答疑条目里的操作按钮（.kcard 的样式只覆盖看板卡片） */
+.entry .kmove { display: flex; gap: 6px; margin-top: 9px; flex-wrap: wrap; }
+.entry .kmove button {
+  font-family: var(--mono); font-size: 11px; padding: 4px 9px; border-radius: 6px;
+  background: var(--panel3); color: var(--ink2); border: 1px solid var(--line);
+  cursor: pointer; transition: all .15s;
+}
+.entry .kmove button:hover { color: var(--ink); border-color: var(--line2); background: var(--bg3); }

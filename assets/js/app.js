@@ -13,6 +13,7 @@ window.LSD = window.LSD || {};
     reportOut: '',
     reportEngine: '本机小牛',
     ledgerTab: 'ledger',
+    qaFilter: 'all',
     snippetQuery: '',
     chatDraft: '',
     drafts: [],
@@ -35,6 +36,14 @@ window.LSD = window.LSD || {};
 
     U.$('#statLogs').textContent = s.logs.length;
     U.$('#brandSub').textContent = s.profile.role + ' · 本地运行';
+
+    /* 速记悬浮按钮上的待处理角标 */
+    const badge = U.$('#qaFabBadge');
+    if (badge) {
+      const open = s.qa.filter((x) => x.status !== 'done').length;
+      badge.textContent = open;
+      badge.hidden = open <= 0;
+    }
 
     if (app.tab === 'ai') {
       const sc = U.$('#aiScroll');
@@ -257,6 +266,101 @@ window.LSD = window.LSD || {};
       '<div class="btn-row"><button class="btn" data-action="create-snippet">保存</button>' +
       '<button class="btn btn-ghost" data-action="close-modal">取消</button></div>';
     openModal('entryModal', html);
+  }
+
+  /* ---------------- 运维答疑 ---------------- */
+  const QA_CHANNEL = ['钉钉', '微信', '飞书', '群消息', '电话', '现场', '邮件'];
+  const QA_URGENT = [['high', '高优'], ['mid', '普通'], ['low', '低']];
+
+  function qaModal(id) {
+    const s = LSD.store.get();
+    const q = s.qa.find((x) => x.id === id);
+    if (!q) return;
+    const html =
+      '<h3 id="entryModalTitle">提问详情</h3>' +
+      '<div class="field"><label>问题</label><input id="fTitle" value="' + E(q.title) + '"></div>' +
+      '<div class="grid2">' +
+      '<div class="field"><label>谁问的</label><input id="fAsker" value="' + E(q.asker || '') + '" placeholder="例如:运营-小林"></div>' +
+      '<div class="field"><label>来源</label><select id="fChannel">' +
+      QA_CHANNEL.map((c) => '<option' + (c === q.channel ? ' selected' : '') + '>' + c + '</option>').join('') +
+      '</select></div>' +
+      '</div>' +
+      '<div class="grid2">' +
+      '<div class="field"><label>紧急度</label><select id="fUrgent">' +
+      QA_URGENT.map((x) => '<option value="' + x[0] + '"' + (x[0] === q.urgent ? ' selected' : '') + '>' + x[1] + '</option>').join('') +
+      '</select></div>' +
+      '<div class="field"><label>状态</label><select id="fQaStatus">' +
+      LSD.store.qaStatusList().map((x) => '<option value="' + x.key + '"' + (x.key === q.status ? ' selected' : '') + '>' + x.name + '</option>').join('') +
+      '</select></div>' +
+      '</div>' +
+      '<div class="field"><label>补充描述</label><textarea id="fDetail" class="textarea" rows="3" placeholder="复现步骤、报错、影响范围">' + E(q.detail || '') + '</textarea></div>' +
+      '<div class="field"><label>我的回复（实际发给对方的）</label><textarea id="fAnswer" class="textarea" rows="3">' + E(q.answer || '') + '</textarea></div>' +
+      '<div class="btn-row"><button class="btn" data-action="save-qa" data-id="' + q.id + '">保存</button>' +
+      '<button class="btn btn-ghost" data-action="gen-qa-answer" data-id="' + q.id + '">生成回复</button>' +
+      '<button class="btn btn-red btn-sm" style="margin-left:auto" data-action="delete-qa" data-id="' + q.id + '">删除</button></div>';
+    openModal('entryModal', html);
+  }
+
+  /* 速记弹窗：尽可能少填,存完立刻能生成回复 */
+  function newQaModal() {
+    const html =
+      '<h3 id="entryModalTitle">⚡ 速记一条提问</h3>' +
+      '<div class="section-note" style="margin:0 0 12px">把钉钉/微信里被问的原话粘进来就行,存完可以直接生成回复。</div>' +
+      '<div class="field"><label>问题</label><textarea id="fTitle" class="textarea" rows="2" placeholder="例如:订单导出接口报 500,提示 NullPointerException"></textarea></div>' +
+      '<div class="grid2">' +
+      '<div class="field"><label>谁问的（可空）</label><input id="fAsker" placeholder="运营-小林"></div>' +
+      '<div class="field"><label>来源</label><select id="fChannel">' +
+      QA_CHANNEL.map((c) => '<option' + (c === '钉钉' ? ' selected' : '') + '>' + c + '</option>').join('') +
+      '</select></div>' +
+      '</div>' +
+      '<div class="grid2">' +
+      '<div class="field"><label>紧急度</label><select id="fUrgent"><option value="high">高优</option><option value="mid" selected>普通</option><option value="low">低</option></select></div>' +
+      '<div class="field"><label>补充（可空）</label><input id="fDetail" placeholder="复现步骤、报错"></div>' +
+      '</div>' +
+      '<div class="btn-row"><button class="btn" data-action="create-qa">记下来</button>' +
+      '<button class="btn btn-ghost" data-action="close-modal">取消</button></div>';
+    openModal('entryModal', html);
+    const el = U.$('#entryModalBody #fTitle');
+    if (el) setTimeout(() => el.focus(), 60);
+  }
+
+  /* 生成回复：给出「一句话回复」和「完整回复」两档,可复制、可推到钉钉 */
+  function showQaAnswer(q, answer) {
+    const s = LSD.store.get();
+    const hasDing = !!(s.settings.dingtalkUrl || '');
+    openModal('entryModal', '<h3 id="entryModalTitle">回复草稿 · ' + E(q.title) + '</h3>' +
+      '<div class="copy-box">' + E(answer) + '</div>' +
+      '<div class="btn-row" style="margin-top:12px">' +
+      '<button class="btn" data-action="copy-qa-answer" data-id="' + q.id + '">复制全部</button>' +
+      (hasDing ? '<button class="btn btn-green" data-action="push-dingtalk" data-id="' + q.id + '">推到钉钉群</button>' : '') +
+      '<button class="btn btn-ghost" data-action="qa-status" data-id="' + q.id + '" data-status="doing">标记处理中</button>' +
+      '<button class="btn btn-ghost" data-action="close-modal">关闭</button></div>' +
+      '<div class="section-note" style="margin-top:10px">回复发出后,回来把「我的回复」粘进详情里,下次翻台账能直接复用。</div>');
+  }
+
+  async function pushDingTalk(text, qaId) {
+    const s = LSD.store.get();
+    const base = s.settings.dingtalkUrl;
+    if (!base) { toast('还没配钉钉 webhook,到 ⚙️ 设置里填', 'bad'); return; }
+    try {
+      const url = await U.dingtalkUrl(base, s.settings.dingtalkSecret || '');
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ msgtype: 'text', text: { content: text } })
+      });
+      const data = await res.json().catch(() => null);
+      if (data && data.errcode && data.errcode !== 0) {
+        toast('钉钉拒绝了:' + (data.errmsg || data.errcode), 'bad');
+        return;
+      }
+      toast('已推到钉钉群', 'ok');
+      if (qaId) LSD.store.setQaStatus(qaId, 'doing');
+      closeModals();
+      render();
+    } catch (e) {
+      toast('推送失败(可能是浏览器跨域限制),用「复制」发出去', 'bad');
+    }
   }
 
   /* ---------------- AI 对话 ---------------- */
@@ -616,6 +720,82 @@ window.LSD = window.LSD || {};
       }
       case 'delete-promo': { LSD.store.deletePromotion(id); closeModals(); render(); break; }
 
+      /* 运维答疑 */
+      case 'new-qa': newQaModal(); break;
+      case 'open-qa': qaModal(id); break;
+      case 'goto-qa':
+        app.tab = 'ledger';
+        app.ledgerTab = 'qa';
+        U.$$('.tab').forEach((t) => t.classList.toggle('is-active', t.dataset.tab === 'ledger'));
+        render();
+        break;
+      case 'qa-filter': app.qaFilter = btn.getAttribute('data-filter'); render(); break;
+      case 'create-qa': {
+        const title = (fv('#fTitle').value || '').trim();
+        if (!title) { toast('先把问题写一句'); break; }
+        const q = LSD.store.addQa({
+          title: title,
+          asker: (fv('#fAsker').value || '').trim(),
+          channel: fv('#fChannel').value,
+          urgent: fv('#fUrgent').value,
+          detail: (fv('#fDetail').value || '').trim()
+        });
+        closeModals();
+        toast('已记下,接着生成回复?', 'ok');
+        render();
+        checkBadges();
+        showQaAnswer(q, LSD.aiLocal.answerQa(q));
+        break;
+      }
+      case 'save-qa': {
+        const patch = {
+          title: (fv('#fTitle').value || '').trim(),
+          asker: (fv('#fAsker').value || '').trim(),
+          channel: fv('#fChannel').value,
+          urgent: fv('#fUrgent').value,
+          detail: (fv('#fDetail').value || '').trim(),
+          answer: (fv('#fAnswer').value || '').trim()
+        };
+        if (!patch.title) { toast('问题不能为空'); break; }
+        LSD.store.updateQa(id, patch);
+        LSD.store.setQaStatus(id, fv('#fQaStatus').value);
+        closeModals();
+        toast('已保存', 'ok');
+        render();
+        break;
+      }
+      case 'delete-qa': {
+        if (confirm('确定删除这条提问记录?')) { LSD.store.deleteQa(id); closeModals(); render(); }
+        break;
+      }
+      case 'qa-status': {
+        const st2 = btn.getAttribute('data-status');
+        LSD.store.setQaStatus(id, st2);
+        const q = LSD.store.get().qa.find((x) => x.id === id);
+        closeModals();
+        toast(st2 === 'done' ? '已结单,用时 ' + (q && q.minutes ? q.minutes : 1) + ' 分钟' : '已标记处理中', 'ok');
+        render();
+        break;
+      }
+      case 'gen-qa-answer': {
+        const q = LSD.store.get().qa.find((x) => x.id === id);
+        if (!q) break;
+        showQaAnswer(q, LSD.aiLocal.answerQa(q));
+        break;
+      }
+      case 'copy-qa-answer': {
+        const q = LSD.store.get().qa.find((x) => x.id === id);
+        if (!q) break;
+        U.copy(LSD.aiLocal.answerQa(q)).then(() => toast('已复制,粘回钉钉就行', 'ok'));
+        break;
+      }
+      case 'push-dingtalk': {
+        const q = LSD.store.get().qa.find((x) => x.id === id);
+        if (!q) break;
+        pushDingTalk(LSD.aiLocal.answerQa(q), id);
+        break;
+      }
+
       /* AI */
       case 'quick-ask': sendAI(btn.getAttribute('data-text')); break;
       case 'send-ai': {
@@ -676,6 +856,8 @@ window.LSD = window.LSD || {};
         s.settings.apiKey = (fv('#setKey').value || '').trim();
         s.settings.model = (fv('#setModel').value || '').trim();
         s.settings.remote = fv('#setRemote').checked;
+        s.settings.dingtalkUrl = (fv('#setDingUrl').value || '').trim();
+        s.settings.dingtalkSecret = (fv('#setDingSecret').value || '').trim();
         LSD.store.commit('settings');
         closeModals();
         toast('设置已保存', 'ok');

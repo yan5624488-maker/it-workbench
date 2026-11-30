@@ -8,6 +8,13 @@ window.LSD = window.LSD || {};
   const listeners = [];
   let state = null;
 
+  /* 运维答疑的问题状态 */
+  const QA_STATUS = [
+    { key: 'open', name: '待处理', color: '#ff9d97' },
+    { key: 'doing', name: '处理中', color: '#ffc46b' },
+    { key: 'done', name: '已解决', color: '#6ee7a8' }
+  ];
+
   const BADGES = [
     { id: 'first_report', ico: '📄', name: '第一份周报', desc: '生成并保存第一份周报', check: (c) => c.reports >= 1 },
     { id: 'report_10', ico: '🗂', name: '周报流水线', desc: '累计生成 10 份周报', check: (c) => c.reports >= 10 },
@@ -25,7 +32,7 @@ window.LSD = window.LSD || {};
     return {
       version: 1,
       profile: { name: '牛马', role: '后端工程师', company: '' },
-      settings: { apiBase: '', apiKey: '', model: '', remote: false },
+      settings: { apiBase: '', apiKey: '', model: '', remote: false, dingtalkUrl: '', dingtalkSecret: '' },
       tasks: [],
       logs: [],
       reports: [],
@@ -37,7 +44,8 @@ window.LSD = window.LSD || {};
       focus: { sessions: [] },
       overtime: {},
       badges: [],
-      timeline: []
+      timeline: [],
+      qa: []
     };
   }
 
@@ -62,6 +70,14 @@ window.LSD = window.LSD || {};
         rootCause: '历史查询未走联合索引,深分页导致全表扫描',
         action: '补充 (user_id, created_at) 联合索引并改游标分页,待排期改造',
         status: 'open', createdAt: Date.now() }
+    ];
+    st.qa = [
+      { id: U.uid(), title: '订单导出接口报 500,提示 NullPointerException', asker: '运营-小林', channel: '钉钉',
+        urgent: 'high', status: 'doing', detail: '在钉钉群里问的,说导出 Excel 一直失败',
+        answer: '', createdAt: Date.now() - 36 * 60000, repliedAt: Date.now() - 28 * 60000, doneAt: null, minutes: null },
+      { id: U.uid(), title: '测试环境的支付回调地址配的是哪个域名', asker: '测试-小王', channel: '钉钉',
+        urgent: 'mid', status: 'open', detail: '',
+        answer: '', createdAt: Date.now() - 8 * 60000, repliedAt: null, doneAt: null, minutes: null }
     ];
     st.timeline = [{ id: U.uid(), ico: '👋', text: '工作台已就绪,示例数据已载入', ts: Date.now() }];
   }
@@ -117,6 +133,7 @@ window.LSD = window.LSD || {};
       merged.incidents = parsed.incidents || [];
       merged.promotion = parsed.promotion || [];
       merged.snippets = parsed.snippets || [];
+      merged.qa = parsed.qa || [];
       return merged;
     } catch (e) {
       console.warn('读取本地数据失败,使用默认数据', e);
@@ -327,6 +344,86 @@ window.LSD = window.LSD || {};
     totalFocus() {
       const s = api.get();
       return s.focus.sessions.reduce((a, b) => a + b.minutes, 0);
+    },
+
+    /* ---- 运维答疑 ---- */
+    addQa(q) {
+      const s = api.get();
+      const item = Object.assign({
+        id: U.uid(), title: '未命名问题', asker: '', channel: '钉钉', urgent: 'mid',
+        status: 'open', detail: '', answer: '', createdAt: Date.now(),
+        repliedAt: null, doneAt: null, minutes: null
+      }, q);
+      s.qa.unshift(item);
+      api.log('❓', '记录提问:' + item.title);
+      api.checkBadges();
+      commit('qa');
+      return item;
+    },
+    updateQa(id, patch) {
+      const s = api.get();
+      const it = s.qa.find((x) => x.id === id);
+      if (!it) return null;
+      Object.assign(it, patch);
+      commit('qa');
+      return it;
+    },
+    deleteQa(id) {
+      const s = api.get();
+      const i = s.qa.findIndex((x) => x.id === id);
+      if (i >= 0) { api.log('🗑', '删除提问:' + s.qa[i].title); s.qa.splice(i, 1); commit('qa'); }
+    },
+    /* 状态流转：待处理 → 处理中 → 已解决，同时记首响与解决耗时 */
+    setQaStatus(id, status) {
+      const s = api.get();
+      const it = s.qa.find((x) => x.id === id);
+      if (!it) return null;
+      const prev = it.status;
+      it.status = status;
+      const now = Date.now();
+      if (status !== 'open' && !it.repliedAt) it.repliedAt = now;
+      if (status === 'done') {
+        if (!it.repliedAt) it.repliedAt = now;
+        it.doneAt = now;
+        it.minutes = Math.max(1, Math.round((now - it.createdAt) / 60000));
+      } else {
+        it.doneAt = null;
+        it.minutes = null;
+      }
+      api.log(status === 'done' ? '✅' : '→', '答疑「' + it.title + '」:' +
+        api.qaStatusName(prev) + ' → ' + api.qaStatusName(status));
+      commit('qa');
+      return it;
+    },
+    qaStatusName(key) {
+      const st = QA_STATUS.find((x) => x.key === key);
+      return st ? st.name : key;
+    },
+    qaStatusList() { return QA_STATUS; },
+    /* 答疑统计：量、待处理、响应时长、来源分布 */
+    qaStats() {
+      const s = api.get();
+      const tk = U.todayKey();
+      const range = LSD.aiLocal.weekRange();
+      const dayOf = (ts) => U.dateKey(new Date(ts));
+      const inWeek = s.qa.filter((q) => dayOf(q.createdAt) >= range.start && dayOf(q.createdAt) <= range.end);
+      const replied = s.qa.filter((q) => q.repliedAt);
+      const done = s.qa.filter((q) => q.status === 'done' && q.minutes);
+      const byChannel = {};
+      s.qa.forEach((q) => { const c = q.channel || '其他'; byChannel[c] = (byChannel[c] || 0) + 1; });
+      const topChannel = Object.keys(byChannel).sort((a, b) => byChannel[b] - byChannel[a])[0] || '';
+      return {
+        total: s.qa.length,
+        today: s.qa.filter((q) => dayOf(q.createdAt) === tk).length,
+        week: inWeek.length,
+        open: s.qa.filter((q) => q.status !== 'done').length,
+        urgentOpen: s.qa.filter((q) => q.status !== 'done' && q.urgent === 'high').length,
+        avgReplyMin: replied.length ? Math.max(1, Math.round(replied.reduce((a, q) => a + (q.repliedAt - q.createdAt), 0) / replied.length / 60000)) : 0,
+        avgDoneMin: done.length ? Math.round(done.reduce((a, q) => a + q.minutes, 0) / done.length) : 0,
+        doneCount: done.length,
+        byChannel: byChannel,
+        topChannel: topChannel
+      };
     },
 
     /* ---- 面试练习 ---- */

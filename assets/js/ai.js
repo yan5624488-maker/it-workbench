@@ -13,6 +13,7 @@ window.LSD = window.LSD || {};
       allTasks: s.tasks,
       logs: logs,
       ledger: s.incidents.length,
+      qa: s.qa,
       questions: LSD.seed.QUESTIONS,
       habits: [],
       stars: 0,

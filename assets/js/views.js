@@ -88,6 +88,25 @@ window.LSD = window.LSD || {};
     }
     html += '</div>';
 
+    /* 临时提问速记 */
+    const openQa = s.qa.filter((x) => x.status !== 'done');
+    html += '<div class="panel"><div class="panel-head"><h2>❓ 临时提问</h2><span class="hint">' +
+      (openQa.length ? '有 <b style="color:#ffc46b">' + openQa.length + '</b> 条还没回' : '暂无待回复') + '</span></div>';
+    if (openQa.length) {
+      openQa.slice(0, 3).forEach((q) => {
+        html += '<div class="log-item" data-action="open-qa" data-id="' + q.id + '" style="cursor:pointer">' +
+          '<div style="flex:1"><div class="log-text">' + E(q.title) + '</div>' +
+          '<div class="log-meta"><span class="tag tag-info">' + E(q.channel || '其他') + '</span>' +
+          (q.asker ? '<span class="tag">' + E(q.asker) + '</span>' : '') +
+          '<span class="tag">' + U.timeAgo(q.createdAt) + '</span></div></div>' +
+          '<button class="btn btn-sm" data-action="gen-qa-answer" data-id="' + q.id + '">回一句</button>' +
+          '</div>';
+      });
+    }
+    html += '<div class="btn-row" style="margin-top:10px"><button class="btn" data-action="new-qa">⚡ 速记一条</button>' +
+      '<button class="btn btn-ghost btn-sm" data-action="goto-qa">看全部答疑 →</button></div>';
+    html += '</div>';
+
     /* 今日流水 */
     html += '<div class="panel"><div class="panel-head"><h2>✎ 今日流水</h2><span class="hint">写周报的原料</span></div>' +
       '<div class="field"><textarea id="quickLog" class="textarea" rows="2" placeholder="一行一条,随手记。例如:修复了订单重复提交导致库存超卖的问题"></textarea></div>' +
@@ -204,11 +223,13 @@ window.LSD = window.LSD || {};
   function ledger() {
     const s = LSD.store.get();
     const sub = LSD.app.ledgerTab || 'ledger';
+    const openQa = s.qa.filter((x) => x.status !== 'done').length;
 
     // 子标签栏始终渲染,否则进入「述职素材」后就切不回来了
     let html = '<div class="seg">' +
       '<button data-action="ledger-tab" data-sub="ledger" class="' + (sub === 'ledger' ? 'on' : '') + '">技术债与事故 ' + s.incidents.length + '</button>' +
       '<button data-action="ledger-tab" data-sub="promo" class="' + (sub === 'promo' ? 'on' : '') + '">述职素材 ' + s.promotion.length + '</button>' +
+      '<button data-action="ledger-tab" data-sub="qa" class="' + (sub === 'qa' ? 'on' : '') + '">运维答疑 ' + openQa + '</button>' +
       '</div>';
 
     if (sub === 'promo') {
@@ -226,6 +247,10 @@ window.LSD = window.LSD || {};
       });
       html += '</div>';
       return html;
+    }
+
+    if (sub === 'qa') {
+      return html + qaView();
     }
 
     html += '<div class="panel"><div class="panel-head"><h2>⚑ 技术债与事故台账</h2><span class="hint">出问题不甩锅,是专业度</span></div>' +
@@ -247,6 +272,87 @@ window.LSD = window.LSD || {};
         '</div>';
     });
     html += '</div>';
+    return html;
+  }
+
+  /* ============================ 运维答疑 ============================ */
+  const QA_CHANNEL = ['钉钉', '微信', '飞书', '群消息', '电话', '现场', '邮件'];
+  const QA_URGENT = { high: '高优', mid: '普通', low: '低' };
+
+  function qaView() {
+    const s = LSD.store.get();
+    const st = LSD.store.qaStats();
+    const filter = LSD.app.qaFilter || 'all';
+    let list = s.qa.slice();
+    if (filter === 'open') list = list.filter((x) => x.status !== 'done');
+    if (filter === 'doing') list = list.filter((x) => x.status === 'doing');
+    if (filter === 'done') list = list.filter((x) => x.status === 'done');
+    if (filter === 'high') list = list.filter((x) => x.urgent === 'high' && x.status !== 'done');
+    // 待处理的排前面,其次按紧急度,最后按记录时间
+    const order = { open: 0, doing: 1, done: 2 };
+    const up = { high: 0, mid: 1, low: 2 };
+    list.sort((a, b) => (order[a.status] - order[b.status]) || (up[a.urgent] - up[b.urgent]) || (b.createdAt - a.createdAt));
+
+    let html = '<div class="panel"><div class="panel-head"><h2>❓ 运维答疑</h2><span class="hint">' +
+      '别人问一句,记一条,马上回</span></div>' +
+      '<div class="btn-row" style="margin-bottom:12px">' +
+      '<button class="btn" data-action="new-qa">⚡ 速记一条</button>' +
+      '<button class="btn btn-ghost btn-sm" style="margin-left:auto" data-action="goto-qa">全部记录 →</button>' +
+      '</div>' +
+      '<div class="seg">' +
+      [['all', '全部'], ['open', '待处理'], ['doing', '处理中'], ['done', '已解决'], ['high', '高优']].map((x) =>
+        '<button data-action="qa-filter" data-filter="' + x[0] + '" class="' + (filter === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') +
+      '</div>';
+
+    html += '<div class="stat-grid" style="margin-bottom:12px">' +
+      '<div class="stat"><b>' + st.today + '</b><span>今日新增</span></div>' +
+      '<div class="stat"><b>' + st.week + '</b><span>本周答疑</span></div>' +
+      '<div class="stat"><b class="' + (st.open ? 'bad' : 'good') + '">' + st.open + '</b><span>待处理</span></div>' +
+      '<div class="stat"><b class="' + (st.avgReplyMin && st.avgReplyMin > 30 ? 'warn' : '') + '">' +
+      (st.avgReplyMin ? st.avgReplyMin + 'm' : '—') + '</b><span>平均首响</span></div>' +
+      '</div>';
+
+    if (!list.length) {
+      html += '<div class="empty"><span class="ei">❓</span>还没有记录。有人来问问题,点上面的「速记一条」,记下问题就能生成回复。</div>';
+    }
+    list.forEach((q) => {
+      const color = q.status === 'done' ? '#6ee7a8' : q.urgent === 'high' ? '#ff9d97' : '#ffc46b';
+      html += '<div class="entry sev-' + (q.urgent === 'high' ? 'high' : 'mid') + '" data-action="open-qa" data-id="' + q.id + '"' +
+        (q.status === 'done' ? ' style="opacity:.62"' : '') + '>' +
+        '<div class="et">' + E(q.title) + '</div>' +
+        '<div class="em">' +
+        '<span class="tag tag-info">' + E(q.channel || '其他') + '</span>' +
+        (q.asker ? '<span class="tag">' + E(q.asker) + '</span>' : '') +
+        (q.urgent !== 'mid' ? '<span class="tag ' + (q.urgent === 'high' ? 'tag-risk' : 'tag-warn') + '">' + QA_URGENT[q.urgent] + '</span>' : '') +
+        '<span class="tag" style="background:' + color + '22;color:' + color + ';border-color:' + color + '44">' + LSD.store.qaStatusName(q.status) + '</span>' +
+        '<span class="tag">' + U.timeAgo(q.createdAt) + '</span>' +
+        (q.minutes ? '<span class="tag tag-ok">用时 ' + q.minutes + ' 分钟</span>' : '') +
+        '</div>' +
+        (q.detail ? '<div class="ed">' + E(q.detail) + '</div>' : '') +
+        (q.answer ? '<div class="ed"><b>我的回复:</b>' + E(q.answer) + '</div>' : '') +
+        '<div class="kmove">' +
+        '<button data-action="gen-qa-answer" data-id="' + q.id + '">生成回复</button>' +
+        (q.status === 'open' ? '<button data-action="qa-status" data-id="' + q.id + '" data-status="doing">开始处理</button>' : '') +
+        (q.status !== 'done' ? '<button data-action="qa-status" data-id="' + q.id + '" data-status="done">已解决</button>' : '') +
+        '<button data-action="del-qa" data-id="' + q.id + '">删除</button>' +
+        '</div></div>';
+    });
+    html += '</div>';
+
+    if (st.total) {
+      const chans = Object.keys(st.byChannel).sort((a, b) => st.byChannel[b] - st.byChannel[a]);
+      html += '<div class="panel"><div class="panel-head"><h2>📊 答疑统计</h2><span class="hint">累计 ' + st.total + ' 条</span></div>' +
+        '<div class="section-note" style="margin:0 0 10px">累计处理 ' + st.total + ' 条提问,其中已解决 ' + st.doneCount + ' 条;平均首响 ' +
+        (st.avgReplyMin ? st.avgReplyMin + ' 分钟' : '暂无数据') + ',平均处理耗时 ' +
+        (st.avgDoneMin ? st.avgDoneMin + ' 分钟' : '暂无数据') + '。</div>';
+      chans.forEach((c) => {
+        const pct = Math.round(st.byChannel[c] / st.total * 100);
+        html += '<div class="hbar"><span class="hbar-label">' + E(c) + '</span>' +
+          '<span class="hbar-track"><span class="hbar-fill" style="width:' + pct + '%"></span></span>' +
+          '<span class="hbar-num">' + st.byChannel[c] + ' 条 · ' + pct + '%</span></div>';
+      });
+      html += '</div>';
+    }
     return html;
   }
 
@@ -340,6 +446,12 @@ window.LSD = window.LSD || {};
       '<input type="checkbox" id="setRemote" ' + (c.remote ? 'checked' : '') + ' style="width:16px;height:16px;accent-color:#4c8dff">启用云端模型</label></div>' +
       '<button class="btn btn-block" data-action="save-settings">保存设置</button>' +
       '<hr class="hr">' +
+      '<div class="panel-head" style="margin-bottom:6px"><h2>📨 钉钉机器人（可选）</h2></div>' +
+      '<div class="section-note" style="margin:0 0 12px">填了之后,「运维答疑」里生成的回答可以一键推到钉钉群。留空不影响其它功能。Webhook 只存在本机。</div>' +
+      '<div class="field"><label>Webhook 地址</label><input id="setDingUrl" placeholder="https://oapi.dingtalk.com/robot/send?access_token=xxx" value="' + E(c.dingtalkUrl || '') + '"></div>' +
+      '<div class="field"><label>加签密钥（选填）</label><input id="setDingSecret" type="password" placeholder="SEC 开头的加签密钥" value="' + E(c.dingtalkSecret || '') + '"></div>' +
+      '<div class="section-note" style="margin:0 0 12px">在钉钉群里加「自定义机器人」时,把安全设置选成「加签」并把密钥填在这里;选「关键词」或「IP 白名单」的话密钥留空即可。</div>' +
+      '<hr class="hr">' +
       '<div class="btn-row">' +
       '<button class="btn btn-ghost btn-sm" data-action="export-data">💾 导出数据</button>' +
       '<button class="btn btn-ghost btn-sm" data-action="import-data">📂 导入数据</button>' +
@@ -351,7 +463,7 @@ window.LSD = window.LSD || {};
 
   LSD.views = {
     today: today, board: board, report: report, ledger: ledger, ai: ai,
-    panel: panel, settings: settings,
+    panel: panel, settings: settings, qa: qaView,
     statusChip: statusChip, priChip: priChip, riskChip: riskChip, dueChip: dueChip
   };
 })(window.LSD);

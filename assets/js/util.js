@@ -107,5 +107,25 @@ window.LSD = window.LSD || {};
     return Promise.resolve();
   };
 
+  /* 钉钉机器人加签：HMAC-SHA256(secret, timestamp + '\n' + secret)，结果 base64 */
+  U.dingtalkSign = async function (secret, timestamp) {
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      'raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = await crypto.subtle.sign('HMAC', key, enc.encode(timestamp + '\n' + secret));
+    const bytes = new Uint8Array(sig);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  };
+  /* 拼出可直接 POST 的钉钉 webhook 地址（带密钥才加签） */
+  U.dingtalkUrl = async function (baseUrl, secret) {
+    if (!secret) return baseUrl;
+    const ts = String(Date.now());
+    const sign = await U.dingtalkSign(secret, ts);
+    return baseUrl + (baseUrl.indexOf('?') >= 0 ? '&' : '?') +
+      'timestamp=' + ts + '&sign=' + encodeURIComponent(sign);
+  };
+
   LSD.util = U;
 })(window.LSD);

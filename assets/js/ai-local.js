@@ -326,6 +326,19 @@ window.LSD = window.LSD || {};
     if (missing > 0 && items.length > 0) {
       out += '\n【小牛提示】本周有 ' + missing + ' 条流水没有量化指标,建议补充数字（耗时/数量/提升幅度）,汇报时更有说服力。\n';
     }
+    /* 运维答疑也算工作量,有数据就带上,领导问起来不慌 */
+    let qa = opts.qaStats;
+    if (!qa && LSD.store && typeof LSD.store.qaStats === 'function') {
+      try { qa = LSD.store.qaStats(); } catch (e) { qa = null; }
+    }
+    if (qa && qa.week > 0) {
+      out += '\n五、日常支持\n';
+      out += '- 本周处理各类提问 ' + qa.week + ' 条,其中已解决 ' + (qa.doneCount || 0) + ' 条';
+      if (qa.avgReplyMin) out += ',平均首响 ' + qa.avgReplyMin + ' 分钟';
+      if (qa.avgDoneMin) out += ',平均处理耗时 ' + qa.avgDoneMin + ' 分钟';
+      out += '\n';
+      if (qa.open) out += '- 仍有 ' + qa.open + ' 条待回复,下周继续跟进\n';
+    }
     return out;
   }
 
@@ -470,6 +483,116 @@ window.LSD = window.LSD || {};
       out += '4. 打日志与加监控,把猜测变成证据\n\n';
       out += '【小牛提示】在设置里接一个云端模型,我就能针对你的具体堆栈逐行分析了。\n';
     }
+    return out;
+  }
+
+  /* ============================ 运维答疑 ============================ */
+  /* 提问分类：不同类型的「问题」需要的排查动作和要问对方的信息完全不同 */
+  const QA_TYPES = [
+    { key: 'error', name: '报错异常',
+      match: /(报错|异常|error|exception|失败|500|502|503|404|超时|timeout|空指针|null|oom|崩溃|挂了|不生效|报了个)/i,
+      verdict: '这是报错类问题,先看服务端的报错日志,而不是先猜代码。',
+      actions: ['让对方把完整报错和堆栈贴出来(含时间点)', '按报错关键字定位到具体代码路径', '确认是稳定必现还是偶发,偶发优先怀疑并发与时序'],
+      asks: ['完整报错信息或截图', '报错发生的具体时间(精确到分钟)', '最近一次发版或配置变更'],
+      est: 30 },
+    { key: 'perm', name: '权限访问',
+      match: /(权限|没权限|无权|登录不上|登不了|403|401|访问不了|看不到|授权|白名单|被拒)/i,
+      verdict: '权限类问题九成是「账号没绑资源」或「授权层级不对」,先查授权再查代码。',
+      actions: ['确认对方用的哪个账号、哪个角色', '确认目标资源有没有挂到这个角色下', '确认是不是走了另一套鉴权(网关/应用/数据权限)'],
+      asks: ['使用的账号或用户 ID', '要访问的具体资源(接口/表/文件)路径', '是全部人访问不了还是只有他'],
+      est: 20 },
+    { key: 'config', name: '配置环境',
+      match: /(配置|环境|地址|域名|端口|参数|开关|环境变量|哪个地址|填什么|key|token|白名单)/i,
+      verdict: '配置类问题先对齐「哪个环境、哪份配置、是否生效」,再动代码。',
+      actions: ['先确认是哪个环境(测试/预发/生产)', '确认配置项实际取值,别只看配置文件', '确认改完是否需要重启或刷新才生效'],
+      asks: ['所在环境(测试/预发/生产)', '相关配置项或页面截图', '最近是否改过这块配置'],
+      est: 15 },
+    { key: 'data', name: '数据核对',
+      match: /(数据|查不到|查不出|对不上|没有记录|少了|多了|重复|不一致|为空|null 了|没生成)/i,
+      verdict: '数据类问题先确认查询条件和数据有没有真的落库,再怀疑展示逻辑。',
+      actions: ['确认查询条件:主键、时间范围、过滤条件', '直接查库看数据到底在不在', '确认是写入丢数据还是查询过滤掉了'],
+      asks: ['具体的数据标识(订单号/用户 ID 等)', '查询的大致时间范围', '期望结果和实际结果的截图'],
+      est: 20 },
+    { key: 'howto', name: '操作用法',
+      match: /(怎么用|如何使用|怎么操作|怎么改|怎么弄|步骤|流程|在哪|入口|教程|文档)/i,
+      verdict: '操作类问题直接给步骤,不用复现也不用排查。',
+      actions: ['给出 3 步以内的操作路径', '把入口位置写清楚(页面/菜单/命令)', '补一句「做完还是不行就找我」兜底'],
+      asks: ['你当前在哪个页面/想完成什么目标'],
+      est: 5 },
+    { key: 'perf', name: '性能延迟',
+      match: /(慢|卡|延迟|耗时|timeout|超时|rt|qps|并发|压力大|打不开|转圈)/i,
+      verdict: '性能类问题没有时间窗和指标就是空谈,先把数据拿到。',
+      actions: ['确认慢的时间段和具体接口', '看 P99 / 慢查询 / 依赖耗时,定位瓶颈在哪一段', '区分是数据量涨上来的还是单次变慢'],
+      asks: ['具体接口或页面', '慢下来的时间段', '是否有并发/批量操作'],
+      est: 45 },
+    { key: 'deploy', name: '发布部署',
+      match: /(发布|部署|上线|回滚|版本|环境包|镜像|重启|扩容|没生效)/i,
+      verdict: '部署类问题先确认「发没发、生效没生效、流量切没切」。',
+      actions: ['确认目标版本是否已经发布成功', '确认配置和镜像是否是新版本', '确认流量是否已经切到新版本,必要时先回滚'],
+      asks: ['发布时间和版本号', '是所有人都不生效还是部分', '期望在哪个环境验证'],
+      est: 30 },
+    { key: 'other', name: '待分类',
+      match: null,
+      verdict: '信息还不够,先补齐再动手 —— 但也别让对方等。',
+      actions: ['先把问题复述一遍确认理解一致', '确认影响范围:一个人、一个模块还是全量', '给一个明确的时间点,别让它悬着'],
+      asks: ['这个问题的具体表现是什么', '什么时候开始的、之前正常吗', '影响谁、影响多大'],
+      est: 15 }
+  ];
+
+  function classifyQa(text) {
+    const t = String(text || '');
+    for (const q of QA_TYPES) {
+      if (q.key !== 'other' && q.match.test(t)) return q;
+    }
+    return QA_TYPES[QA_TYPES.length - 1];
+  }
+
+  /* 从「钉钉有人问我这个怎么弄」这种句子里抠出问题本身 */
+  function qaTitleFrom(text) {
+    let t = String(text || '').trim();
+    const m = t.match(/(?:有人问|问我|被问|来问|被咨询|咨询我)\s*[,:：]?\s*(.+)$/);
+    if (m) t = m[1];
+    t = t.replace(/^我\s*/, '').replace(/^(这个|那个|关于|我想问)\s*/g, '').replace(/^(问题|事情)\s*[:：]?\s*/, '');
+    return t.trim() || '这个问题';
+  }
+
+  /* 给一条被问的问题,生成可以直接回过去的答复 */
+  function answerQa(q) {
+    const item = q || {};
+    const title = String(item.title || '').trim() || '这个问题';
+    const detail = String(item.detail || '').trim();
+    const full = title + ' ' + detail;
+    const type = classifyQa(full);
+    const urgent = item.urgent === 'high';
+    const who = String(item.asker || '').trim();
+    const hi = who ? ('「' + title + '」') : ('这个「' + title + '」');
+
+    /* 一句话回复：先接住,给预期,再要信息 */
+    let brief = '收到,';
+    if (urgent) brief += '这个我优先处理,';
+    brief += hi + '我看下。';
+    const needList = type.asks.slice(0, 2).join('、');
+    brief += '方便的话把' + needList + '发我,预计 ' + type.est + ' 分钟内给你结论。';
+
+    /* 完整回复：结论 → 动作 → 要什么 → 什么时候 */
+    let fullOut = '【完整回复】\n\n';
+    fullOut += '问题:' + title + (type.key !== 'other' ? '(' + type.name + ')' : '') + '\n\n';
+    fullOut += '我的判断\n' + type.verdict + '\n\n';
+    fullOut += '我会这么查\n';
+    type.actions.forEach((a, i) => { fullOut += (i + 1) + '. ' + a + '\n'; });
+    fullOut += '\n需要你提供\n';
+    type.asks.forEach((a) => { fullOut += '- ' + a + '\n'; });
+    fullOut += '\n预计时间:' + type.est + ' 分钟内给结论;如果定位比预期久,我会先同步进展再继续。';
+
+    /* 如果是报错类,把排查顺序也带上 */
+    if (type.key === 'error') {
+      const ex = explainError(full);
+      const m = ex.match(/建议排查顺序\n([\s\S]*?)(?:\n\n|$)/);
+      if (m) fullOut += '\n\n排查顺序(可直接照着看)\n' + m[1].trim();
+    }
+
+    let out = '【一句话回复】(群里直接发这句)\n' + brief + '\n\n' + fullOut;
+    out += '\n\n【小牛提示】别把回复写成「我看看」。接住 + 给预期 + 要信息,三件事齐了对方才不追着问。';
     return out;
   }
 
@@ -619,6 +742,20 @@ window.LSD = window.LSD || {};
     // 有事故关键词,要么明确要话术,要么压根没提润色 —— 才走事故分支
     const wantIncident = hasIncident && (hasTalk || !hasPolish);
 
+    /* 答疑：有人来问问题 */
+    if (/(有人问|问我|被问|来问|答疑|怎么回复|怎么答|回复一下|群里问|钉钉问|问我的|接了个问题)/.test(text)) {
+      const pending = (ctx.qa || []).filter((q) => q.status !== 'done');
+      if (pending.length) {
+        let out = '当前有 ' + pending.length + ' 条待处理提问:\n\n';
+        pending.slice(0, 6).forEach((q) => {
+          out += '- ' + q.title + (q.asker ? '(' + q.asker + ')' : '') + ' · ' + (q.urgent === 'high' ? '高优' : '普通') + '\n';
+        });
+        out += '\n到「台账 → 运维答疑」可以一键生成回复、标记处理中或结单。\n';
+        out += '想现在就把某条变成回复,直接说「有人问我:' + pending[0].title + '」,我给你写好。';
+        return { text: out };
+      }
+      return { text: answerQa({ title: qaTitleFrom(text) }) + '\n\n(这是按问题类型给的应答框架。把具体信息补给我,或者到「台账 → 运维答疑」速记一条,生成的回复会更贴。)' };
+    }
     /* 报错 */
     if (/(报错|异常|error|exception|堆栈|traceback|NullPointer|OOM|超时|timeout|死锁|崩溃|5\d\d|404)/i.test(text) && text.length > 8) {
       return { text: explainError(text) };
@@ -698,6 +835,9 @@ window.LSD = window.LSD || {};
     incidentTalk: incidentTalk,
     debtPlan: debtPlan,
     explainError: explainError,
+    answerQa: answerQa,
+    classifyQa: classifyQa,
+    QA_TYPES: QA_TYPES,
     techChoice: techChoice,
     interviewAnswer: interviewAnswer,
     classify: classify,
